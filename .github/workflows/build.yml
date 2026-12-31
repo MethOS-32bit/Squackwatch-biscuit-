@@ -1,0 +1,62 @@
+name: Build
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with: { submodules: true }
+      - name: Test the core against the real firmware
+        run: |
+          cmake -S native -B host && cmake --build host -j$(nproc)
+          ctest --test-dir host --output-on-failure
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Build the APK
+        run: ./gradlew assembleRelease --stacktrace && cp app/build/outputs/apk/release/app-release.apk SquachWatch-Biscuit.apk
+      - uses: actions/upload-artifact@v4
+        with: { name: SquachWatch-Biscuit, path: SquachWatch-Biscuit.apk }
+  emulator:
+    needs: build
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: SquachWatch-Biscuit }
+      - name: Allow the emulator to use KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          script: ./ci-smoke.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: emulator-screens, path: smoke-* }
+  # Only when started by hand (Actions > Build > Run workflow): puts the APK on the public Releases page.
+  release:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    needs: emulator
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { name: SquachWatch-Biscuit }
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh release delete latest --cleanup-tag --yes || true
+          gh release create latest SquachWatch-Biscuit.apk --target "$GITHUB_SHA" --prerelease --title "Latest build" \
+            --notes "Built from $GITHUB_SHA. On your Android 10 or later phone, open SquachWatch-Biscuit.apk below and allow the install."
