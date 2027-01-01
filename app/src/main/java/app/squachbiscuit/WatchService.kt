@@ -47,11 +47,12 @@ class WatchService : Service() {
         nm.createNotificationChannel(NotificationChannel(RUNNING, "Running", NotificationManager.IMPORTANCE_LOW))
         nm.createNotificationChannel(NotificationChannel(CATCHES, "Catches", NotificationManager.IMPORTANCE_HIGH))
         startForeground(1, running(), ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE or ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION)
-        val adapter = getSystemService(BluetoothManager::class.java).adapter
+        val manager = getSystemService(BluetoothManager::class.java)
+        val adapter = manager.adapter
         if (adapter == null) { stopSelf(); return START_NOT_STICKY }
         up = true
         link = BiscuitLink(this, adapter)
-        radio = PhoneRadio(adapter)
+        radio = PhoneRadio(manager, adapter)
         instance = this
         Engine.onCatch = { what -> if (!onScreen) nm.notify(2, caught(what)) }
         Engine.start(this)

@@ -14,7 +14,7 @@ Needs Android 10 or later.
 1. Signed in to GitHub, open **Actions**, the newest green **Build** run, and download **SquachWatch-Biscuit** under Artifacts.
    (**Run workflow** on that page also puts the APK on the public Releases page.)
 2. Unzip it, open `SquachWatch-Biscuit.apk` and allow the install.
-3. In Biscuit Manager, disconnect your Biscuit.
+3. Close Biscuit Manager (force-stop it if your Biscuit does not show up), and have Bluetooth and Location switched on.
 4. Open the app, tap the bar at the top, then **Connect a Biscuit**, and choose yours. It is remembered.
 
 ## What detects what

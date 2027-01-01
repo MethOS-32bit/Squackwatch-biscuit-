@@ -4,10 +4,12 @@ import android.Manifest
 import android.annotation.SuppressLint
 import android.app.Activity
 import android.app.AlertDialog
+import android.bluetooth.BluetoothManager
 import android.content.ContentValues
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
+import android.location.LocationManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -20,7 +22,9 @@ import android.view.MotionEvent
 import android.view.SurfaceHolder
 import android.view.SurfaceView
 import android.view.WindowManager
+import android.widget.ArrayAdapter
 import android.widget.LinearLayout
+import android.widget.ListView
 import android.widget.TextView
 import android.widget.Toast
 
@@ -99,6 +103,7 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
                 s == null -> "Stopped. Tap to start."
                 s.link.ready -> "Biscuit: " + String(Native.biscuitStatus(), Charsets.UTF_8) + if (Engine.wardriving) ", wardriving" else ""
                 s.link.address != null -> "Biscuit: ${s.link.note}"
+                s.link.note == "That is not a Biscuit" -> "That was not a Biscuit. Tap to choose again."
                 else -> "Phone Bluetooth only. Tap to add your Biscuit."
             }
             main.postDelayed(this, 500)
@@ -124,15 +129,47 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
         AlertDialog.Builder(this).setItems(items.map { it.first }.toTypedArray()) { _, i -> items[i].second() }.show()
     }
 
-    /** Never picked for the person: the nearest Biscuit may be somebody else's. */
+    /**
+     * Fills in as Biscuits turn up, and says what is in the way if none do. Never picked for the person: the nearest Biscuit
+     * may be somebody else's.
+     */
     private fun pick(s: WatchService) {
-        val now = System.currentTimeMillis()
-        val near = s.radio.biscuits.values.filter { now - it.at < 60_000 }.sortedByDescending { it.rssi }
-        val d = AlertDialog.Builder(this).setTitle(if (near.isEmpty()) "No Biscuit found" else "Which Biscuit is yours?")
-        if (near.isEmpty()) d.setMessage("Turn it on and hold it close. If Biscuit Manager is open, disconnect it there first: a connected Biscuit usually cannot be seen.")
-            .setPositiveButton("Look again") { _, _ -> pick(s) }.setNegativeButton("Close", null)
-        else d.setItems(near.map { "${it.address}   ${it.rssi} dBm" }.toTypedArray()) { _, i -> s.choose(near[i].address) }
+        val pad = (20 * resources.displayMetrics.density).toInt()
+        val say = TextView(this).apply { textSize = 15f; setPadding(pad, pad / 2, pad, pad / 2) }
+        val rows = ArrayAdapter<String>(this, android.R.layout.simple_list_item_1)
+        var shown = emptyList<PhoneRadio.Found>()
+        var allPaired = false
+        val list = ListView(this).apply { adapter = rows }
+        val body = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; addView(say); addView(list) }
+        val started = s.radio.adverts
+        val d = AlertDialog.Builder(this).setTitle("Which Biscuit is yours?").setView(body)
+            .setNegativeButton("Close", null).setNeutralButton("All paired", null).create()
+        list.setOnItemClickListener { _, _, i, _ -> shown.getOrNull(i)?.let { s.choose(it.address); d.dismiss() } }
+        val look = object : Runnable {
+            override fun run() {
+                if (WatchService.instance !== s) { d.dismiss(); return }
+                val found = (s.radio.biscuits() + if (allPaired) s.radio.paired() else emptyList()).distinctBy { it.address }
+                if (found.map { it.address + it.how } != shown.map { it.address + it.how }) {
+                    shown = found
+                    rows.clear(); rows.addAll(found.map { "${it.name}\n${it.address}, ${it.how}" })
+                }
+                val heard = s.radio.adverts - started
+                say.text = when {
+                    !getSystemService(BluetoothManager::class.java).adapter.isEnabled -> "Bluetooth is off. Turn it on."
+                    found.isNotEmpty() -> "Close Biscuit Manager first, so the two apps do not give it different orders."
+                    !getSystemService(LocationManager::class.java).isLocationEnabled ->
+                        "Location is off. Android hides nearby Bluetooth devices from this app until it is on (swipe down, Location)."
+                    s.radio.trouble.isNotEmpty() -> s.radio.trouble
+                    else -> "Looking. Heard $heard Bluetooth signals, none from a Biscuit yet.\n\nForce-stop Biscuit Manager, then " +
+                        "switch the Biscuit off and on. If it is paired under another name, tap All paired."
+                }
+                main.postDelayed(this, 1_000)
+            }
+        }
+        d.setOnDismissListener { main.removeCallbacks(look) }
         d.show()
+        d.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener { allPaired = !allPaired; main.removeCallbacks(look); look.run() }
+        look.run()
     }
 
     private fun export() {

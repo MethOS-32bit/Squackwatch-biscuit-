@@ -63,7 +63,9 @@ class BiscuitLink(private val context: Context, private val adapter: BluetoothAd
         val mac = address ?: return
         note = if (tries == 0) "Connecting" else "Reconnecting"
         tries++
-        gatt = adapter.getRemoteDevice(mac).connectGatt(context, false, callback, BluetoothDevice.TRANSPORT_LE,
+        // A paired device's own record knows its address type; a bare address is taken to be public.
+        val device = adapter.bondedDevices.orEmpty().firstOrNull { it.address == mac } ?: adapter.getRemoteDevice(mac)
+        gatt = device.connectGatt(context, false, callback, BluetoothDevice.TRANSPORT_LE,
             BluetoothDevice.PHY_LE_1M_MASK, main)
         // Android can sit on a connection for ever without a word.
         timers.postDelayed({ if (!ready) { lost("No answer"); retry() } }, 20_000)
@@ -116,7 +118,10 @@ class BiscuitLink(private val context: Context, private val adapter: BluetoothAd
             val rx = s?.getCharacteristic(RESPONSE)
             val cccd = rx?.getDescriptor(CCCD)
             command = s?.getCharacteristic(COMMAND)
-            if (rx == null || cccd == null || command == null) { address = null; timers.removeCallbacksAndMessages(null); lost("That is not a Biscuit"); return }
+            if (rx == null || cccd == null || command == null) {
+                Log.w("Biscuit", "services: " + g.services.joinToString { it.uuid.toString() })
+                address = null; timers.removeCallbacksAndMessages(null); lost("That is not a Biscuit"); return
+            }
             g.setCharacteristicNotification(rx, true)
             cccd.value = BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE
             g.writeDescriptor(cccd)
