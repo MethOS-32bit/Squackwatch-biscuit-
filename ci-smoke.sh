@@ -19,6 +19,7 @@ sleep 3
 adb exec-out screencap -p > smoke-3.png
 # The bar's menu: every press is found by its words on the screen.
 press() {
+  adb shell rm -f /sdcard/ui.xml
   adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
   at=$(adb exec-out cat /sdcard/ui.xml | python3 -c '
 import re, sys

@@ -23,6 +23,7 @@ class Net(val channel: Int, val rssi: Int, val age: Int, val name: String)
 class ChannelActivity : Activity() {
     private val main = Handler(Looper.getMainLooper())
     private var fiveGhz = false
+    private var shown = ""
     private lateinit var say: TextView
     private lateinit var graph: Graph
     private lateinit var rows: ArrayAdapter<String>
@@ -38,8 +39,8 @@ class ChannelActivity : Activity() {
         say = TextView(this).apply { textSize = 15f; setTextColor(Color.WHITE); setPadding(pad, pad / 2, pad, pad / 2) }
         graph = Graph(this)
         rows = ArrayAdapter(this, android.R.layout.simple_list_item_1)
-        band24 = Button(this).apply { text = "2.4 GHz"; setOnClickListener { fiveGhz = false; show() } }
-        band5 = Button(this).apply { text = "5 GHz"; setOnClickListener { fiveGhz = true; show() } }
+        band24 = Button(this).apply { isAllCaps = false; text = "2.4 GHz"; setOnClickListener { fiveGhz = false; show() } }
+        band5 = Button(this).apply { isAllCaps = false; text = "5 GHz"; setOnClickListener { fiveGhz = true; show() } }
         fun share(w: Float) = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, w)
         fun tall(w: Float) = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, w)
         setContentView(LinearLayout(this).apply {
@@ -47,7 +48,7 @@ class ChannelActivity : Activity() {
             fitsSystemWindows = true
             setBackgroundColor(Color.rgb(10, 8, 24))
             addView(LinearLayout(context).apply {
-                addView(Button(context).apply { text = "Back"; setOnClickListener { finish() } }, share(1f))
+                addView(Button(context).apply { isAllCaps = false; text = "Back"; setOnClickListener { finish() } }, share(1f))
                 addView(band24, share(1f)); addView(band5, share(1f))
             })
             addView(say)
@@ -61,7 +62,12 @@ class ChannelActivity : Activity() {
     private val tick = object : Runnable { override fun run() { show(); main.postDelayed(this, 1_000) } }
 
     private fun show() {
-        val all = String(Native.networks(), Charsets.UTF_8).lines().mapNotNull { l ->
+        val raw = String(Native.networks(), Charsets.UTF_8)
+        val linked = WatchService.instance?.link?.ready == true
+        val now = "$fiveGhz $linked $raw"
+        if (now == shown) return
+        shown = now
+        val all = raw.lines().mapNotNull { l ->
             val f = l.split(",", limit = 4)
             if (f.size < 4) null else Net(f[0].toIntOrNull() ?: 0, f[1].toIntOrNull() ?: -100, f[2].toIntOrNull() ?: 0, f[3].ifBlank { "(hidden)" })
         }
@@ -69,7 +75,6 @@ class ChannelActivity : Activity() {
         val nets = if (fiveGhz) high else low
         band24.text = "2.4 GHz (${low.size})"; band5.text = "5 GHz (${high.size})"
         band24.isEnabled = fiveGhz; band5.isEnabled = !fiveGhz      // the one showing is greyed
-        val linked = WatchService.instance?.link?.ready == true
         say.text = when {
             !linked && all.isEmpty() -> "Connect your Biscuit to see Wi-Fi channels. The phone cannot hear them for this app."
             nets.isEmpty() -> "Nothing on ${if (fiveGhz) "5" else "2.4"} GHz in the last 2 minutes."
