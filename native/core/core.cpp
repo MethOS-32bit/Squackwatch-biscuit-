@@ -67,6 +67,7 @@ void sq_start(const char* privateDir, const char* cardDir, int w, int h) {
         cm0::sdSetRoot(cardDir);
         setenv("SQUACHSIM_SD", cardDir, 1);      // where the wardrive files go
     }
+    setenv("SQUACHSIM_SPEAKER", "1", 1);         // there is one: show the SOUND page
     SimClock::virtualTime = true;                // sq_step() moves it on
     const bool land = w >= h;
     tft = TFT_eSPI(land ? w : h, land ? h : w);
@@ -129,6 +130,22 @@ const char* sq_latest() {
     snprintf(b, sizeof b, "%s %s", detectionTypeName(d->type), d->name);
     return b;
 }
+
+size_t sq_networks(char* out, size_t cap) {
+    std::string s;
+    for (const feed::Net& n : feed::networks()) {
+        char b[64];
+        snprintf(b, sizeof b, "%d,%d,%u,", n.channel, n.rssi, (unsigned)n.age);
+        std::string line = b;
+        for (char c : n.name) line += (uint8_t)c < 32 ? ' ' : c;
+        line += '\n';
+        if (s.size() + line.size() >= cap) break;
+        s += line;
+    }
+    if (cap) memcpy(out, s.c_str(), s.size() + 1);
+    return s.size();
+}
+int sq_quietest24() { return feed::quietest24(feed::networks()); }
 
 void sq_biscuit_connected()    { std::lock_guard<std::mutex> g(s_linkMx); s_link.connected(steadyMs()); }
 void sq_biscuit_disconnected() { std::lock_guard<std::mutex> g(s_linkMx); s_link.disconnected(); }

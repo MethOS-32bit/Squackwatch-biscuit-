@@ -21,6 +21,12 @@ int         sq_catches();
 const char* sq_latest();                         // "FLOCK, HIGH" or ""
 
 // From any thread.
+void        sq_hide_unsupported(bool on);        // settings that do nothing on a phone; on at the start
+int         sq_take_tool();                      // a RADIO TOOLS button pressed since last asked: app_ui.h
+// Networks heard from the Biscuit in the last two minutes, strongest first, one
+// "channel,rssi,seconds ago,name" a line. Returns the length.
+size_t      sq_networks(char* out, size_t cap);
+int         sq_quietest24();                     // of channels 1, 6 and 11; 0 with nothing heard
 void        sq_biscuit_connected();
 void        sq_biscuit_disconnected();
 void        sq_biscuit_received(const uint8_t* data, size_t len);

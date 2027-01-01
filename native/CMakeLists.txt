@@ -13,7 +13,7 @@ if(NOT EXISTS ${FW}/src/main.cpp)
 endif()
 
 # The firmware's own sources, as its emulator (sim/Makefile) and its Linux port
-# (cardputer-zero/Makefile) list them. None is changed.
+# (cardputer-zero/Makefile) list them. Only the settings screens are changed, further down.
 set(NAMES
   main cap_touch touch_cal detection sd_log
   theme art_shelf alley_bg outfit_pack art_packs gnss squachy squachmesh mesh goblin december encounters
@@ -30,6 +30,7 @@ set(NAMES
   wardrive_seen wardrive_sd sd_row save_file store_room sd_save sound my_alerts ui_myalerts ui_cryptid_guide)
 list(TRANSFORM NAMES PREPEND ${FW}/src/ OUTPUT_VARIABLE FW_SRCS)
 list(TRANSFORM FW_SRCS APPEND .cpp)
+list(REMOVE_ITEM FW_SRCS ${FW}/src/ui_settings.cpp)
 
 # The Linux port's "no updates here" answers, naming this app instead of that board.
 file(READ ${CM0}/ota_cm0.cpp OTA)
@@ -37,6 +38,40 @@ string(REPLACE "FEATURE COMING SOON. Updates are not on the Cardputer Zero yet. 
                "Not in the app: install a newer APK instead. Nothing was changed." OTA "${OTA}")
 string(REPLACE "return \"cardputer-zero\"" "return \"android\"" OTA "${OTA}")
 file(GENERATE OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/ota_app.cpp CONTENT "${OTA}")
+
+# The settings screens, copied with the lines changed that have to know about a
+# phone (core/app_ui.h). A line that is no longer there stops the build, so a
+# newer firmware cannot quietly lose one.
+function(patched NAME)
+  file(READ ${FW}/src/${NAME} TEXT)
+  math(EXPR LAST "${ARGC} - 2")
+  foreach(I RANGE 1 ${LAST} 2)
+    math(EXPR J "${I} + 1")
+    set(OLD "${ARGV${I}}")
+    string(FIND "${TEXT}" "${OLD}" AT)
+    if(AT EQUAL -1)
+      message(FATAL_ERROR "${NAME} no longer has: ${OLD}")
+    endif()
+    string(REPLACE "${OLD}" "${ARGV${J}}" TEXT "${TEXT}")
+  endforeach()
+  file(WRITE ${CMAKE_CURRENT_BINARY_DIR}/new/${NAME} "${TEXT}")
+  configure_file(${CMAKE_CURRENT_BINARY_DIR}/new/${NAME} ${CMAKE_CURRENT_BINARY_DIR}/gen/${NAME} COPYONLY)
+  set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${FW}/src/${NAME})
+endfunction()
+patched(ui_settings.cpp
+  "static bool rowHere(SettingsRow r) {" "#include \"app_ui.h\"\nstatic bool rowHere(SettingsRow r) {\n    if (appHides(r)) return false;")
+patched(ui_settings_grid.inc
+  "if (c == SQUAD) { if (SQUACH_MESH) out" "if (c == SQUAD) { if (!appHiding()) out"
+  "if (GRID_SENSE) out[n++] = R_SENSE" "if (!appHiding()) out[n++] = R_SENSE"
+  "\"HUMAN SENSING\", \"SPECTRUM\" }" "\"HUMAN SENSING\", \"CHANNELS\" }"
+  "!GRID_SENSE || (GRID_SPEC && (s_nowMs / 2500) & 1) ? \"SPECTRUM\" : \"HUMAN SENSING\"" "\"WIFI CHANNELS\""
+  "                \"SENSING\"," "                \"WIFI\","
+  "                \"SPECTRUM\"," "                \"CHANNELS\","
+  "GRID_SENSE && GRID_SPEC ? \"SENSE, SPECTRUM >\"" "true ? \"CHANNELS >\""
+  "\"SEE THE AIRWAVES\"" "\"WHICH ARE BUSY\""
+  "\"Alerts pause while one of these is open\"" "\"Alerts carry on while this is open\""
+  "\"Alerts pause while these are open\"" "\"Alerts carry on\""
+  "        if (c == M_RADIO) { s_sheet" "        if (c == R_SENSE) { appTool(1); return SettingsRow::NONE; }\n        if (c == R_SPEC) { appTool(2); return SettingsRow::NONE; }\n        if (c == M_RADIO) { s_sheet")
 
 execute_process(COMMAND git -C ${FW} rev-parse --short HEAD OUTPUT_VARIABLE FW_REV OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
 if(NOT FW_REV)
@@ -49,6 +84,7 @@ add_library(squachcore STATIC
   core/boot_screen.cpp
   ${CM0}/radio_stub/radio_stub.cpp ${CM0}/prefs_store.cpp ${CM0}/sd_card.cpp
   ${CMAKE_CURRENT_BINARY_DIR}/ota_app.cpp
+  ${CMAKE_CURRENT_BINARY_DIR}/gen/ui_settings.cpp core/app_ui.cpp
   core/core.cpp core/feed.cpp core/biscuit.cpp core/user_fs.cpp core/speaker.cpp core/no_squad.cpp)
 set_target_properties(squachcore PROPERTIES POSITION_INDEPENDENT_CODE ON)
 # First match wins: our shims, then the Linux port's, then the emulator's.

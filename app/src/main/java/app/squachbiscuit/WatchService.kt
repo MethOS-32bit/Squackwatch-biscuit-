@@ -55,6 +55,7 @@ class WatchService : Service() {
         radio = PhoneRadio(manager, adapter)
         instance = this
         Engine.onCatch = { what -> if (!onScreen) nm.notify(2, caught(what)) }
+        Native.hideUnsupported(prefs.getBoolean("hide", true))
         Engine.start(this)
         Native.biscuitPatrol(prefs.getBoolean("patrol", true))
         registerReceiver(bluetooth, IntentFilter(BluetoothAdapter.ACTION_STATE_CHANGED))

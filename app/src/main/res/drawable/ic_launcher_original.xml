@@ -1,0 +1,8 @@
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background><color android:color="#FFF8A0" /></background>
+    <foreground>
+        <inset android:inset="15%">
+            <bitmap android:src="@drawable/original_art" android:filter="false" android:gravity="fill" />
+        </inset>
+    </foreground>
+</adaptive-icon>

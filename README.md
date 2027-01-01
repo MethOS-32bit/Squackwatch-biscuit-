@@ -32,18 +32,30 @@ Needs Android 10 or later.
 - Flock hits the Biscuit classifies itself go into the log at the confidence its method deserves.
 - With the screen off, Android stops the phone's own scan. The Biscuit's feed continues.
 
+**Wi-Fi channels** (top bar menu, or MODE > RADIO TOOLS) shows how crowded each channel is, from the networks the Biscuit
+reports. Nothing else pauses for it. It is not a true spectrum view: the Biscuit does not send raw radio data.
+
+SCAN on the main screen listens to Bluetooth first and then Wi-Fi. Alerts wait until it is done.
+
+The app has no internet permission, so it cannot upload anything; the build fails if it ever gains one.
+
+The top bar menu also switches the app art (original SquachWatch or new) and shows or hides the settings that do nothing on a
+phone. They are hidden at first.
+
 Wardriving uses the phone's location and writes WiGLE files. **Save logs to Downloads** copies them out.
 
-Left out: squads and messages (this app never transmits as SquachWatch), LoRa, human sensing and firmware updates. Some of
-their screens are still there and do nothing.
+Left out: squads and messages (this app never transmits as SquachWatch), LoRa, human sensing and firmware updates. Their
+settings are hidden unless you ask for them.
 
 ## How it works
 
     Biscuit --BLE text--> native/core/biscuit.cpp --> 802.11 frames and adverts --+
-    phone BLE scan ---------------------------------> adverts --------------------+--> firmware/ (unmodified) --> screen
+    phone BLE scan ---------------------------------> adverts --------------------+--> firmware/ --> screen
     phone location ---------------------------------> NMEA -----------------------+
 
-`firmware/` is a submodule of SquachWatch-CYD at a fixed commit, built with that project's own emulator and Linux shims.
+`firmware/` is a submodule of SquachWatch-CYD at a fixed commit, built with that project's own emulator and Linux
+shims. It is not edited; `native/CMakeLists.txt` changes a few lines in build-time copies of its two settings files. The
+original app icon is that project's `cardputer-zero/assets/squachwatch.png`.
 
 ## Build
 

@@ -11,6 +11,8 @@
 #include "state.h"
 #include "detection.h"
 #include "squachy.h"
+#include "app_ui.h"
+#include "security.h"
 extern DetectionEngine engine;
 extern AppState state;
 
@@ -173,6 +175,43 @@ int main(int argc, char** argv) {
     run(30);
     for (int i = 0; i < 60; i++) { sq_touch(true, (i * 37) % 240, (i * 91) % 480); run(3); sq_touch(false, 0, 0); run(6); }
     shot(out + "/touched.png");
+
+    // Channels: a crowded 1 and 6 leave 11, until somebody loud turns up by it.
+    run(4000);
+    char nets[4096];
+    CHECK(sq_networks(nets, sizeof nets) == 0 && sq_quietest24() == 0);
+    biscuit("DATA:AP:one,02:00:00:02:00:01,1,-50,[OPEN]\nDATA:AP:six,02:00:00:02:00:02,6,-45,[OPEN]\nDATA:AP:far,02:00:00:02:00:03,149,-70,[OPEN]\n");
+    CHECK(sq_quietest24() == 11);
+    sq_networks(nets, sizeof nets);
+    CHECK(std::string(nets) == "6,-45,0,six\n1,-50,0,one\n149,-70,0,far\n");
+    biscuit("DATA:AP:nine,02:00:00:02:00:04,10,-20,[OPEN]\n");
+    CHECK(sq_quietest24() == 1);
+
+    // Settings that do nothing here are off the screen, and back when asked for.
+    auto tap = [](int x, int y) { sq_touch(true, x, y); run(3); sq_touch(false, 0, 0); run(40); };
+    auto home = [&]() { for (int i = 0; i < 20 && state != AppState::CLEAR; i++) tap(60, 460); };
+    CHECK(appHides(SettingsRow::BRIGHTNESS) && !appHides(SettingsRow::SOUND) && !appHides(SettingsRow::THEME));
+    home();
+    tap(14, 8);
+    CHECK(state == AppState::SETTINGS);
+    shot(out + "/settings.png");
+    sq_hide_unsupported(false);
+    CHECK(!appHides(SettingsRow::BRIGHTNESS));
+    run(40);
+    shot(out + "/settings-all.png");
+    sq_hide_unsupported(true);
+    // MODE > RADIO TOOLS > CHANNELS asks the app for its own screen.
+    home();
+    CHECK(sq_take_tool() == 0);
+    tap(200, 460);
+    shot(out + "/modes.png");
+    tap(180, 370);
+    shot(out + "/radio.png");
+    tap(120, 200);
+    CHECK(sq_take_tool() == 2);
+    home();
+    // The PIN does not lean on the squads' cipher, which is missing here.
+    CHECK(Security::setPin("1234") && Security::verify("1234") && !Security::verify("4321"));
     char st[200];
     sq_biscuit_status(st, sizeof st);
     printf("%s\n", st);

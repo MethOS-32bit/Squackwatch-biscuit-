@@ -34,6 +34,7 @@ uint32_t s_scanAt = 0;
 std::vector<cm0::WifiScanAp> s_scanOut;
 
 const size_t CAP = 600;
+const uint32_t AP_FRESH_MS = 120000;   // past the minute a deauth watch takes to come round
 // The firmware's Wi-Fi mailbox holds seven and keeps its last places for known
 // signatures, so four a pass is what it takes whole. At 30 passes a second that
 // is 120 a second.
@@ -143,6 +144,34 @@ void clear() {
     std::lock_guard<std::mutex> g(s_mx);
     s_wifi.clear(); s_ble.clear(); s_flock.clear();
 }
+std::vector<Net> networks() {
+    std::vector<Net> out;
+    std::lock_guard<std::mutex> g(s_mx);
+    for (const SeenAp& a : s_aps) {
+        const uint32_t age = millis() - a.at;
+        if (age < AP_FRESH_MS) out.push_back({a.ap.channel, a.ap.rssi, age / 1000, a.ap.ssid});
+    }
+    std::sort(out.begin(), out.end(), [](const Net& a, const Net& b) { return a.rssi > b.rssi; });
+    return out;
+}
+// A network reaches four channels either side of its own, less the further off,
+// and a strong one costs more than several faint ones.
+int quietest24(const std::vector<Net>& n) {
+    int best = 0;
+    double least = 0;
+    bool any = false;
+    for (int ch : {1, 6, 11}) {
+        double sum = 0;
+        for (const Net& x : n) {
+            if (x.channel < 1 || x.channel > 14) continue;
+            any = true;
+            const int d = x.channel > ch ? x.channel - ch : ch - x.channel;
+            if (d < 5) sum += (5 - d) / 5.0 * (x.rssi > -94 ? (x.rssi + 95) * (x.rssi + 95) : 1);
+        }
+        if (!best || sum < least) { best = ch; least = sum; }
+    }
+    return any ? best : 0;
+}
 size_t dropped() { std::lock_guard<std::mutex> g(s_mx); return s_dropped; }
 }  // namespace feed
 
@@ -187,14 +216,14 @@ size_t wifiMonPump(size_t max) {
     return n;
 }
 
-// The SCAN screen's network list: what the Biscuit heard in the last half
-// minute, after a pause for more to come in.
+// The SCAN screen's network list: what the Biscuit heard in the last two
+// minutes, after a pause for more to come in.
 bool wifiMonScanStart(uint16_t) { s_scan = -1; s_scanAt = millis(); s_scanOut.clear(); return true; }
 int wifiMonScanState() {
     if (s_scan != -1 || millis() - s_scanAt < 4000) return s_scan;
     std::lock_guard<std::mutex> g(s_mx);
     for (const SeenAp& a : s_aps)
-        if (a.ap.ssid[0] && millis() - a.at < 30000) s_scanOut.push_back(a.ap);
+        if (a.ap.ssid[0] && millis() - a.at < AP_FRESH_MS) s_scanOut.push_back(a.ap);
     std::sort(s_scanOut.begin(), s_scanOut.end(), [](const WifiScanAp& a, const WifiScanAp& b) { return a.rssi > b.rssi; });
     if (s_scanOut.size() > 100) s_scanOut.resize(100);
     return s_scan = (int)s_scanOut.size();

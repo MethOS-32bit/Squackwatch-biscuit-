@@ -28,6 +28,8 @@ object Engine {
     @Volatile var wardriving = false; private set
     /** Called on the engine's thread with what was caught. */
     @Volatile var onCatch: ((String) -> Unit)? = null
+    /** A button under the firmware's RADIO TOOLS: 1 HUMAN SENSING, 2 CHANNELS. */
+    @Volatile var onTool: ((Int) -> Unit)? = null
 
     fun cardDir(c: Context): File = (c.getExternalFilesDir(null) ?: c.filesDir).resolve("SquachWatch").apply { mkdirs() }
 
@@ -81,6 +83,8 @@ object Engine {
             Native.step((t - last).toInt())
             last = t
             wardriving = Native.wardriving()
+            val tool = Native.takeTool()
+            if (tool != 0) onTool?.invoke(tool)
             val s = Native.alertSeq()
             if (s != seq) { seq = s; onCatch?.invoke(String(Native.latest(), Charsets.UTF_8)) }
 

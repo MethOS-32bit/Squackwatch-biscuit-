@@ -20,6 +20,12 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
       - name: Build the APK
         run: ./gradlew assembleRelease --stacktrace && cp app/build/outputs/apk/release/app-release.apk SquachWatch-Biscuit.apk
+      - name: The app must not be able to reach the internet
+        run: |
+          perms=$("$(ls -d $ANDROID_HOME/build-tools/*/ | sort -V | tail -1)aapt2" dump permissions SquachWatch-Biscuit.apk)
+          echo "$perms"
+          echo "$perms" | grep -q BLUETOOTH_SCAN
+          ! echo "$perms" | grep -qE 'permission.(INTERNET|BIND_VPN|DOWNLOAD)'
       - uses: actions/upload-artifact@v4
         with: { name: SquachWatch-Biscuit, path: SquachWatch-Biscuit.apk }
   emulator:

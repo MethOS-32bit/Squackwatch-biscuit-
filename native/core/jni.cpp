@@ -73,3 +73,13 @@ FN(void, phoneAdvert)(JNIEnv* e, jobject, jbyteArray mac, jint type, jint rssi, 
 }
 FN(void, location)(JNIEnv*, jobject, jdouble lat, jdouble lon, jdouble alt, jdouble speed, jdouble bearing, jdouble acc,
                    jint sats, jlong epoch) { sq_location(lat, lon, alt, speed, bearing, acc, sats, epoch); }
+FN(void, hideUnsupported)(JNIEnv*, jobject, jboolean on) { sq_hide_unsupported(on); }
+FN(jint, takeTool)(JNIEnv*, jobject) { return sq_take_tool(); }
+FN(jint, quietest24)(JNIEnv*, jobject) { return sq_quietest24(); }
+FN(jbyteArray, networks)(JNIEnv* e, jobject) {
+    std::vector<char> b(16384);
+    const jsize n = (jsize)sq_networks(b.data(), b.size());
+    jbyteArray a = e->NewByteArray(n);
+    if (a) e->SetByteArrayRegion(a, 0, n, (const jbyte*)b.data());
+    return a;
+}

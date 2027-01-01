@@ -32,6 +32,7 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
     private val main = Handler(Looper.getMainLooper())
     private lateinit var strip: TextView
     private var asked = false
+    private val prefs by lazy { getSharedPreferences("app", MODE_PRIVATE) }
 
     private val needed = buildList {
         add(Manifest.permission.ACCESS_FINE_LOCATION)
@@ -46,11 +47,12 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         val dp = resources.displayMetrics.density
         strip = TextView(this).apply {
-            setTextColor(Color.WHITE); setBackgroundColor(Color.rgb(26, 16, 51)); textSize = 14f
+            textSize = 14f
             gravity = Gravity.CENTER_VERTICAL; minHeight = (48 * dp).toInt(); setPadding((12 * dp).toInt(), 0, (12 * dp).toInt(), 0)
             maxLines = 1
             setOnClickListener { menu() }
         }
+        dress()
         val screen = SurfaceView(this).apply {
             holder.addCallback(this@MainActivity)
             contentDescription = "SquachWatch screen"
@@ -74,10 +76,17 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
     override fun onStart() {
         super.onStart()
         WatchService.onScreen = true
+        Engine.onTool = { which ->
+            runOnUiThread {
+                if (which == 2) startActivity(Intent(this, ChannelActivity::class.java))
+                else AlertDialog.Builder(this).setTitle("Human Sensing").setMessage("This needs raw signal data from an ESP32's own " +
+                    "radio. The Biscuit does not send it, and Android does not give it to apps.").setPositiveButton("Close", null).show()
+            }
+        }
         if (granted()) begin() else if (!asked) { asked = true; explain() }
         main.post(refresh)
     }
-    override fun onStop() { WatchService.onScreen = false; main.removeCallbacks(refresh); super.onStop() }
+    override fun onStop() { WatchService.onScreen = false; Engine.onTool = null; main.removeCallbacks(refresh); super.onStop() }
 
     private fun begin() {
         if (WatchService.instance == null) startForegroundService(Intent(this, WatchService::class.java))
@@ -122,11 +131,38 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
             (if (patrol) "Turn off deauth watch" else "Turn on deauth watch") to {
                 s.prefs.edit().putBoolean("patrol", !patrol).apply(); Native.biscuitPatrol(!patrol)
             },
+            "Wi-Fi channels" to { startActivity(Intent(this, ChannelActivity::class.java)) },
             "Save logs to Downloads" to { export() },
+            (if (prefs.getBoolean("hide", true)) "Show unsupported settings" else "Hide unsupported settings") to {
+                val hide = !prefs.getBoolean("hide", true)
+                prefs.edit().putBoolean("hide", hide).apply(); Native.hideUnsupported(hide)
+            },
+            (if (original()) "Use the new app art" else "Use the original app art") to { swapArt() },
             "About" to { about() },
             "Stop SquachWatch" to { stopService(Intent(this, WatchService::class.java)); finish() },
         )
         AlertDialog.Builder(this).setItems(items.map { it.first }.toTypedArray()) { _, i -> items[i].second() }.show()
+    }
+
+    private fun original() = prefs.getString("art", "original") == "original"
+    /** The bar in SquachWatch's own look, or this app's. The screen below is always the firmware's. */
+    private fun dress() {
+        val old = original()
+        strip.setBackgroundColor(if (old) Color.rgb(33, 36, 82) else Color.rgb(26, 16, 51))
+        strip.setTextColor(if (old) Color.rgb(0, 255, 255) else Color.WHITE)
+        strip.typeface = if (old) android.graphics.Typeface.create(android.graphics.Typeface.MONOSPACE, android.graphics.Typeface.BOLD) else android.graphics.Typeface.DEFAULT
+    }
+    /** The home screen icon is which of the two launcher entries in the manifest is switched on. */
+    private fun swapArt() {
+        val old = !original()
+        prefs.edit().putString("art", if (old) "original" else "new").apply()
+        dress()
+        fun entry(name: String, on: Boolean) = packageManager.setComponentEnabledSetting(
+            android.content.ComponentName(this, "app.squachbiscuit.$name"),
+            if (on) PackageManager.COMPONENT_ENABLED_STATE_ENABLED else PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
+            PackageManager.DONT_KILL_APP)
+        entry("OriginalIcon", old); entry("NewIcon", !old)
+        Toast.makeText(this, "The home screen icon changes in a few seconds. You may need to add it to your home screen again.", Toast.LENGTH_LONG).show()
     }
 
     /**
@@ -191,7 +227,7 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
 
     private fun about() {
         AlertDialog.Builder(this).setTitle("SquachWatch for Biscuit ${BuildConfig.VERSION_NAME}")
-            .setMessage("Unofficial. Runs the SquachWatch-CYD firmware by skizzophrenic, unmodified, with a Biscuit as its radio.\n\n" +
+            .setMessage("Unofficial. Runs the SquachWatch-CYD firmware by skizzophrenic, with a Biscuit as its radio. Only its settings screens are adjusted, to hide what a phone cannot do. Squachy and the original icon are SquachWatch's art.\n\n" +
                 "Free software under the GNU GPL v3, with no warranty.\n\nApp source: github.com/MethOS-32bit/Squackwatch-biscuit-\n" +
                 "Firmware source: github.com/skizzophrenic/SquachWatch-CYD\n\nA detection is a guess from radio signatures, not proof.")
             .setPositiveButton("Close", null).show()

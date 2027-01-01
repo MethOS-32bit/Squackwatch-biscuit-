@@ -12,4 +12,8 @@ void   pushNmea(const char* text);
 void   pump();          // firmware thread, once before each loop()
 void   clear();
 size_t dropped();
+
+struct Net { int channel, rssi; uint32_t age; std::string name; };   // age in seconds
+std::vector<Net> networks();
+int  quietest24(const std::vector<Net>& n);
 }

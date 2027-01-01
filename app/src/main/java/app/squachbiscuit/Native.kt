@@ -20,6 +20,11 @@ object Native {
     external fun alertSeq(): Int
     external fun latest(): ByteArray
 
+    external fun hideUnsupported(on: Boolean)
+    external fun takeTool(): Int
+    /** "channel,rssi,seconds ago,name" a line, strongest first. */
+    external fun networks(): ByteArray
+    external fun quietest24(): Int
     external fun biscuitConnected()
     external fun biscuitDisconnected()
     external fun biscuitPatrol(on: Boolean)
