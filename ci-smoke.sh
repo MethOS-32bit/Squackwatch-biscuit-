@@ -20,4 +20,7 @@ adb exec-out screencap -p > smoke-3.png
 adb logcat -d > smoke-log.txt
 test "$PID" = "$(adb shell pidof $APP)" || { echo "the app died"; grep -E "AndroidRuntime|DEBUG|FATAL" smoke-log.txt | tail -60; exit 1; }
 adb shell dumpsys activity services $APP | grep -q "isForeground=true" || { echo "the service is not running"; exit 1; }
+grep -E "FATAL EXCEPTION|ANR in $APP" smoke-log.txt && exit 1
+adb logcat -d --pid="$PID" -v brief | tail -25
+python3 ci-screens.py
 echo "alive, same process, service in the foreground"
